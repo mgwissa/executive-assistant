@@ -3,7 +3,7 @@ import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 /** Owner progress is planning context, never authority to mutate tasks or ADO. */
 export type RefinementProgressItem = {
   source_id: string;
-  item_kind: 'action' | 'story';
+  item_kind: 'action' | 'story' | 'meeting';
   item_id: string;
   status: 'not_started' | 'in_progress' | 'complete';
   updated_at: string;
@@ -29,8 +29,9 @@ function item(value: unknown, userId: string): RefinementProgressItem | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   if (row.user_id !== userId || !token(row.source_id) || !token(row.item_id)
-    || (row.item_kind !== 'action' && row.item_kind !== 'story')
+    || (row.item_kind !== 'action' && row.item_kind !== 'story' && row.item_kind !== 'meeting')
     || (row.status !== 'not_started' && row.status !== 'in_progress' && row.status !== 'complete')
+    || (row.item_kind === 'meeting' && (row.item_id !== 'review' || row.status === 'in_progress'))
     || typeof row.updated_at !== 'string'
     || !/^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$/.test(row.updated_at)
     || !Number.isFinite(Date.parse(row.updated_at))) return null;

@@ -10,6 +10,7 @@ const ownerNote = '00000000-0000-4000-8000-000000000011';
 const ownerCopy = '00000000-0000-4000-8000-000000000012';
 const otherNote = '00000000-0000-4000-8000-000000000021';
 const migration = await readFile(new URL('../supabase/migrations/2026-11-23_058_refinement_progress.sql', import.meta.url), 'utf8');
+const archiveMigration = await readFile(new URL('../supabase/migrations/2026-11-30_059_refinement_archive.sql', import.meta.url), 'utf8');
 const sql = async (query, values = []) => (await db.query(query, values)).rows;
 const rows = () => sql('select *, updated_at::text as updated_at, created_at::text as created_at from public.refinement_item_progress order by user_id,source_id,item_kind,item_id');
 async function role(name, callback) {
@@ -39,6 +40,7 @@ before(async () => {
       title text not null, content text not null, updated_at timestamptz not null default clock_timestamp());
     create table public.tasks(id integer primary key, title text not null, done boolean not null default false);`);
   await db.exec(migration);
+  await db.exec(archiveMigration);
 });
 beforeEach(async () => {
   await db.exec('reset role; truncate auth.users cascade; truncate public.tasks;');
@@ -53,6 +55,7 @@ after(() => db.close());
 
 test('real migration is repeatable; progress is absent until an owner explicitly saves', async () => {
   await db.exec(migration);
+  await db.exec(archiveMigration);
   assert.deepEqual(await role('authenticated', rows), []);
   const saved = await save();
   assert.equal(saved.user_id, owner);
@@ -216,4 +219,97 @@ test('deleting source note anchors preserves human progress and allows reopening
   assert.equal(orphaned.updated_at, reopened.updated_at);
   await sql('delete from auth.users where id=$1', [owner]);
   assert.equal((await rows()).length, 0, 'account deletion still removes that owner progress');
+});
+
+test('meeting archive and restore preserve every child decision, source note and task', async () => {
+  const action = await save();
+  const story = await save({ kind: 'story', status: 'complete' });
+  const beforeNotes = await sql('select *,updated_at::text as updated_at from public.notes order by id');
+  const beforeTasks = await sql('select * from public.tasks');
+  assert.equal((await rows()).some(row => row.item_kind === 'meeting'), false);
+  const archived = await save({ kind: 'meeting', itemId: 'review', status: 'complete' });
+  assert.equal(archived.item_kind, 'meeting');
+  assert.equal(archived.item_id, 'review');
+  assert.equal(archived.status, 'complete');
+  assert.deepEqual((await rows()).filter(row => row.item_kind !== 'meeting'), [action, story]);
+  const restored = await save({ kind: 'meeting', itemId: 'review', status: 'not_started', expected: archived.updated_at });
+  assert.equal(restored.status, 'not_started');
+  assert.equal(restored.created_at, archived.created_at);
+  assert.deepEqual((await rows()).filter(row => row.item_kind !== 'meeting'), [action, story]);
+  assert.deepEqual(await sql('select *,updated_at::text as updated_at from public.notes order by id'), beforeNotes);
+  assert.deepEqual(await sql('select * from public.tasks'), beforeTasks);
+});
+
+test('meeting identity and binary archive status are enforced by both RPC and table constraints', async () => {
+  for (const patch of [{ itemId: 'other' }, { status: 'in_progress' }]) {
+    await assert.rejects(save({ kind: 'meeting', itemId: 'review', status: 'complete', ...patch }), /Meeting archive requires/);
+  }
+  for (const [source, itemId, status] of [['invalid:id', 'other', 'complete'], ['invalid:status', 'review', 'in_progress']]) {
+    await assert.rejects(sql(`insert into public.refinement_item_progress(user_id,note_id,source_id,item_kind,item_id,status)
+      values($1,$2,$3,'meeting',$4,$5)`, [owner, ownerNote, source, itemId, status]),
+    /refinement_item_progress_meeting_review_check/);
+  }
+  assert.equal((await rows()).length, 0);
+  const action = await save({ itemId: 'review' });
+  const story = await save({ kind: 'story', itemId: 'review' });
+  const meeting = await save({ kind: 'meeting', itemId: 'review', status: 'complete' });
+  assert.equal((await rows()).length, 3, 'fixed meeting ID does not collide with child item IDs');
+  assert.equal(action.status, 'in_progress');
+  assert.equal(story.status, 'in_progress');
+  assert.equal(meeting.status, 'complete');
+});
+
+test('meeting archives retain owner-only authorization and service read-only access', async () => {
+  const archived = await save({ kind: 'meeting', itemId: 'review', status: 'complete' });
+  await session(other);
+  assert.deepEqual(await role('authenticated', rows), []);
+  await assert.rejects(save({ kind: 'meeting', itemId: 'review', status: 'not_started', expected: archived.updated_at }), /Owned refinement note not found/);
+  await session(owner, 'oauth-client');
+  assert.deepEqual(await role('authenticated', rows), []);
+  await assert.rejects(save({ kind: 'meeting', itemId: 'review', status: 'not_started', expected: archived.updated_at }), /owner session/);
+  await session();
+  for (const name of ['anon', 'service_role']) {
+    await assert.rejects(role(name, () => sql('select public.set_refinement_progress($1,$2,$3,$4,$5)',
+      [ownerNote, archived.source_id, 'meeting', 'review', 'not_started'])), /permission denied/);
+  }
+  for (const name of ['authenticated', 'service_role']) {
+    for (const query of [
+      "insert into public.refinement_item_progress(user_id,note_id,source_id,item_kind,item_id,status) values($1,$2,'other-source','meeting','review','complete')",
+      "update public.refinement_item_progress set status='not_started' where user_id=$1 and note_id=$2",
+      'delete from public.refinement_item_progress where user_id=$1 and note_id=$2',
+    ]) await assert.rejects(role(name, () => sql(query, [owner, ownerNote])), /permission denied/);
+  }
+  assert.equal((await role('service_role', rows))[0].status, 'complete');
+  assert.deepEqual(await rows(), [archived]);
+});
+
+test('meeting archive changes use exact CAS versions and never overwrite a competing first save', async () => {
+  await save({ kind: 'meeting', itemId: 'review', status: 'complete' });
+  await assert.rejects(save({ kind: 'meeting', itemId: 'review', status: 'not_started' }), conflict);
+  await db.exec("update public.refinement_item_progress set updated_at='2026-11-30T15:00:00.123456Z'");
+  const archived = (await rows())[0];
+  await assert.rejects(save({ kind: 'meeting', itemId: 'review', status: 'not_started', expected: '2026-11-30T15:00:00.123Z' }), conflict);
+  const unchanged = await save({ kind: 'meeting', itemId: 'review', status: 'complete', expected: archived.updated_at });
+  assert.deepEqual(unchanged, archived);
+  const restored = await save({ kind: 'meeting', itemId: 'review', status: 'not_started', expected: archived.updated_at });
+  assert.notEqual(restored.updated_at, archived.updated_at);
+  await assert.rejects(save({ kind: 'meeting', itemId: 'review', status: 'complete', expected: archived.updated_at }), conflict);
+  assert.deepEqual(await rows(), [restored]);
+});
+
+test('meeting archive migration is repeatable and legacy source decisions survive rereviews and deleted anchors', async () => {
+  const sourceId = `legacy-note:${ownerNote}`;
+  const archived = await save({ sourceId, kind: 'meeting', itemId: 'review', status: 'complete' });
+  await db.exec(archiveMigration);
+  await db.exec(archiveMigration);
+  assert.deepEqual(await rows(), [archived]);
+  await sql('update public.notes set content=$1 where id=$2', ['Revised evidence does not restore a meeting.', ownerNote]);
+  assert.deepEqual(await rows(), [archived]);
+  await sql('delete from public.notes where id=$1', [ownerNote]);
+  assert.deepEqual(await rows(), [{ ...archived, note_id: null }]);
+  const restored = await save({ noteId: ownerCopy, sourceId, kind: 'meeting', itemId: 'review', status: 'not_started', expected: archived.updated_at });
+  assert.equal(restored.source_id, sourceId);
+  assert.equal(restored.note_id, ownerCopy);
+  assert.equal(restored.created_at, archived.created_at);
+  assert.equal(restored.status, 'not_started');
 });

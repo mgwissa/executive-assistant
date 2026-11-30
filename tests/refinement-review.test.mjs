@@ -23,6 +23,7 @@ const reject = record => {
   const model = buildRefinementReviewModel([reviewed(record)]);
   assert.equal(model.meetings.length, 1, 'source recap remains accessible');
   assert.equal(model.meetings[0].record, null, 'invalid evidence cannot expose actionable records');
+  assert.ok(model.meetings[0].archiveUnavailableReason, 'unverified source identities cannot be archived under a guessed key');
   assert.equal(model.warnings.length, 1);
 };
 

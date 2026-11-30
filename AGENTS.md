@@ -711,3 +711,26 @@ Append, don't rewrite. The doc accretes — keeping it imperfect-but-current is 
   connected note-search readback returned an available, complete progress ledger.
   No progress decisions were fabricated for testing. Do not replay migration 058
   on continuation; inspect its saved schema instead.
+
+- Whole-refinement archive (November 30, 2026): migration 059
+  extends the existing progress ledger with `item_kind = meeting`, fixed
+  `item_id = review`, and `complete` (archived) / `not_started` (active). Archive
+  and Restore affect only this decision; child progress, source notes, tasks and
+  ADO stay intact. The meeting list defaults to Active with Archived / All views,
+  separate from item filters. Never infer archive from all items being complete.
+  Stable source IDs preserve archive across note copies; legacy recaps use
+  `legacy-note:<note UUID>`. Invalid/conflicting structured identities stay visible
+  and cannot be archived under a guessed fallback. A legacy-to-structured change
+  to a new explicit source ID is not silently merged with the old archive key.
+- Owner-only RPC, CAS, service SELECT-only and OAuth denial remain unchanged.
+  The context bridge reads meeting decisions: suppress archived sources from
+  active follow-up proposals without changing child statuses. If progress is
+  unavailable/incomplete, never infer active status or hide reviews. Apply only
+  059, then deploy `codex-api` / MCP before the frontend and refresh discovery;
+  old bridge validation rejects the new kind. Run refinement, calendar, task and plan tests,
+  Edge type checks, lint and build; keep preview data fictional.
+- November 30 activation: only migration 059 was applied after catalog inspection;
+  `codex-api` v35 and MCP v29 were deployed before publishing the frontend. The
+  scoped note-search bridge returned a complete progress ledger and both public
+  functions rejected unauthenticated requests with 401. No owner archive decision
+  was fabricated for verification. Do not replay 058 or 059 on continuation.

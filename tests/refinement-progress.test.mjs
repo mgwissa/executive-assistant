@@ -6,7 +6,8 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as progressModule from '../src/lib/refinementProgress.ts';
 
-const { refinementProgressKey, isRefinementProgressRow } = progressModule;
+const { refinementProgressKey, isRefinementProgressRow, isRefinementProgressTarget,
+  refinementMeetingTarget, isRefinementArchived } = progressModule;
 const user = '00000000-0000-4000-8000-000000000001';
 const other = '00000000-0000-4000-8000-000000000002';
 const target = { noteId: '00000000-0000-4000-8000-000000000003', sourceId: 'fictional:meeting', itemKind: 'action', itemId: 'follow-up' };
@@ -220,4 +221,83 @@ test('a removed source-note anchor preserves completion and can reopen from an o
   assert.equal(writes[0].args.p_expected_updated_at, stamp);
   assert.equal(writes[0].args.p_note_id, target.noteId);
   assert.equal(store.getState().progress[refinementProgressKey(target)].status, 'not_started');
+});
+
+test('whole-refinement archive uses stable source identity and never follows child completion', () => {
+  const meeting = { noteId: target.noteId, record: { sourceId: target.sourceId } };
+  const archive = refinementMeetingTarget(meeting);
+  assert.deepEqual(archive, { noteId: target.noteId, sourceId: target.sourceId, itemKind: 'meeting', itemId: 'review' });
+  assert.equal(refinementProgressKey(refinementMeetingTarget({ ...meeting, noteId: other })), refinementProgressKey(archive));
+  const children = { [refinementProgressKey(target)]: row('complete') };
+  assert.equal(isRefinementArchived(meeting, children), false);
+  const archived = { ...children, [refinementProgressKey(archive)]: row('complete', { item_kind: 'meeting', item_id: 'review', note_id: null }) };
+  assert.equal(isRefinementArchived({ ...meeting, noteId: other }, archived), true);
+  assert.equal(isRefinementArchived({ ...meeting, record: { sourceId: 'another-source' } }, archived), false);
+  assert.equal(isRefinementArchived(meeting, { ...archived,
+    [refinementProgressKey(archive)]: { ...archived[refinementProgressKey(archive)], status: 'not_started' } }), false);
+  assert.equal(children[refinementProgressKey(target)].status, 'complete');
+});
+
+test('legacy recaps use note identity while unverified structured sources cannot be hidden', () => {
+  const legacy = { noteId: target.noteId, record: null };
+  const archive = refinementMeetingTarget(legacy);
+  assert.equal(archive.sourceId, `legacy-note:${target.noteId}`);
+  assert.equal(isRefinementProgressTarget(archive), true);
+  assert.notEqual(refinementProgressKey(refinementMeetingTarget({ ...legacy, noteId: other })), refinementProgressKey(archive));
+  const saved = { [refinementProgressKey(archive)]: row('complete', {
+    source_id: archive.sourceId, item_kind: 'meeting', item_id: 'review' }) };
+  assert.equal(isRefinementArchived(legacy, saved), true);
+  assert.equal(isRefinementArchived({ ...legacy, archiveUnavailableReason: 'Conflicting source' }, saved), false);
+});
+
+test('meeting archive rows require the fixed review key and a binary state', () => {
+  for (const status of ['not_started', 'complete']) {
+    assert.equal(isRefinementProgressRow(row(status, { item_kind: 'meeting', item_id: 'review' }), user), true);
+  }
+  assert.equal(isRefinementProgressRow(row('in_progress', { item_kind: 'meeting', item_id: 'review' }), user), false);
+  assert.equal(isRefinementProgressRow(row('complete', { item_kind: 'meeting', item_id: 'another-key' }), user), false);
+  assert.equal(isRefinementProgressTarget({ ...target, itemKind: 'meeting', itemId: 'another-key' }), false);
+});
+
+test('archive and restore persist one meeting decision without changing any child status', async () => {
+  const meeting = { noteId: target.noteId, record: { sourceId: target.sourceId } };
+  const archive = refinementMeetingTarget(meeting), key = refinementProgressKey(archive);
+  const pending = deferred();
+  let saved = [row('in_progress')];
+  const { store, writes } = loadStore(async () => ({ data: saved, error: null }), async (_, args) => {
+    if (args.p_status === 'complete') await pending.promise;
+    const meetingRow = row(args.p_status, { item_kind: 'meeting', item_id: 'review' });
+    saved = [saved[0], meetingRow];
+    return { data: meetingRow, error: null };
+  });
+  await store.getState().fetchAll(user);
+  const saving = store.getState().setProgress(user, archive, 'complete');
+  assert.equal(isRefinementArchived(meeting, store.getState().progress), false, 'unconfirmed save must not hide a review');
+  pending.resolve();
+  assert.equal(await saving, true);
+  assert.equal(isRefinementArchived(meeting, store.getState().progress), true);
+  assert.equal(store.getState().progress[refinementProgressKey(target)].status, 'in_progress');
+  await store.getState().fetchAll(user);
+  assert.equal(store.getState().progress[key].status, 'complete');
+  assert.equal(await store.getState().setProgress(user, archive, 'not_started'), true);
+  assert.equal(isRefinementArchived(meeting, store.getState().progress), false);
+  assert.equal(store.getState().progress[refinementProgressKey(target)].status, 'in_progress');
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].args.p_expected_updated_at, null);
+  assert.equal(writes[1].args.p_expected_updated_at, stamp);
+  assert.ok(writes.every(write => write.args.p_item_kind === 'meeting' && write.args.p_item_id === 'review'));
+});
+
+test('a failed archive stays active and invalid meeting states never reach persistence', async () => {
+  const meeting = { noteId: target.noteId, record: { sourceId: target.sourceId } };
+  const archive = refinementMeetingTarget(meeting);
+  const { store } = loadStore(undefined, async () => ({ data: null, error: { message: 'Save failed' } }));
+  await store.getState().fetchAll(user);
+  assert.equal(await store.getState().setProgress(user, archive, 'complete'), false);
+  assert.equal(isRefinementArchived(meeting, store.getState().progress), false);
+  assert.match(store.getState().error, /Save failed/);
+  const invalid = loadStore();
+  await invalid.store.getState().fetchAll(user);
+  assert.equal(await invalid.store.getState().setProgress(user, archive, 'in_progress'), false);
+  assert.equal(invalid.writes.length, 0);
 });

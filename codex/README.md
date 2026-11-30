@@ -298,12 +298,21 @@ approval. It stages only this change's listed files, refuses an existing staged
 index or newer remote main, and stops on errors. A successful push starts the
 existing Vercel/GitHub deployments; it does not itself establish they succeeded.
 
-### Refinement progress (migration 058)
+### Refinement progress and whole-review archive (migrations 058–059)
 
 The owner tracks refinement follow-ups and story updates in `/refinements` with
 Not started, In progress and Complete, and can reopen completed items. These
 human decisions live separately from transcript evidence and recorded ADO state.
 The app never publishes an ADO change or completes a linked task as a side effect.
+
+Archive refinement hides an entire review from the default Active meeting list;
+Archived and All retain access to its evidence and Restore refinement brings it
+back. This is one independent `meeting` / `review` progress decision: `complete`
+means archived and `not_started` means active. It never completes or resets the
+review's individual items. Finishing all items does not automatically archive it.
+Structured reviews use their existing source ID across note copies. Earlier
+recap-only notes use `legacy-note:<note UUID>`; do not guess a new source identity
+for invalid/conflicting structured records, which remain visible for repair.
 
 `get_workspace_context` and `search_notes` return `refinementProgress` with saved
 items and explicit availability/completeness metadata. Match `source_id`,
@@ -311,6 +320,10 @@ items and explicit availability/completeness metadata. Match `source_id`,
 stable across rereviews. Complete items remain out of follow-up proposals;
 `not_started` is an explicit reopen. If progress is unavailable or truncated,
 missing rows are unknown: do not infer permission to replay completed intake.
+An archived `meeting/review` row keeps the entire matching source out of active
+follow-up proposals, including unfinished children. Restoring a review preserves
+each child's saved progress. A later conversion of a legacy recap to a new explicit
+source ID is a different identity; it does not silently merge archive decisions.
 
 There is no agent progress-write tool. The UI uses owner-only
 `set_refinement_progress`, with version conflicts requiring a refresh. OAuth
@@ -319,3 +332,10 @@ only. Apply `2026-11-23_058_refinement_progress.sql` before deploying the fronte
 `codex-api` and `executive-assistant-mcp`. Refresh tool discovery after deployment.
 Run `npm run test:refinements`, the calendar/task/plan regressions, Edge type-checks,
 lint and build. Local fixtures never use live accounts or provider writes.
+
+For archive activation, apply only `2026-11-30_059_refinement_archive.sql` after
+058 is already present, then deploy `codex-api` and `executive-assistant-mcp`
+before the frontend can create meeting decisions. An old bridge rejects the new
+kind and reports progress unavailable. Refresh MCP discovery afterward. Archive
+requires that activation; do not replay migration 058. Migration 059 and the
+archive-compatible bridges were activated on November 30 before the frontend push.

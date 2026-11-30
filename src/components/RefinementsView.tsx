@@ -1,9 +1,9 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { formatInTimeZone } from 'date-fns-tz';
 import { refinementStoryUrl } from '../lib/refinementReview';
-import { refinementProgressKey } from '../lib/refinementProgress';
+import { isRefinementArchived, refinementMeetingTarget, refinementProgressKey } from '../lib/refinementProgress';
 import type { RefinementProgressRow, RefinementProgressStatus, RefinementProgressTarget } from '../lib/refinementProgress';
 import type { RefinementAction, RefinementMeeting, RefinementReviewModel, RefinementStory } from '../lib/refinementReview';
 import { BookIcon, CalendarIcon, CheckSquareIcon, NoteIcon, RefreshIcon, SearchIcon } from './icons';
@@ -29,6 +29,8 @@ type Props = {
 
 type Tab = 'followups' | 'stories' | 'notes';
 type ProgressFilter = 'active' | 'completed' | 'all';
+type MeetingFilter = 'active' | 'archived' | 'all';
+type PendingArchive = { target: RefinementProgressTarget; title: string; archived: boolean };
 const TABS: { id: Tab; label: string }[] = [
   { id: 'followups', label: 'Your follow-ups' },
   { id: 'stories', label: 'Stories' },
@@ -214,15 +216,59 @@ export function RefinementsView({ model, timezone, loading, error, truncated, lo
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>('followups');
   const [progressFilter, setProgressFilter] = useState<ProgressFilter>('active');
+  const [meetingFilter, setMeetingFilter] = useState<MeetingFilter>('active');
+  const [pendingArchive, setPendingArchive] = useState<PendingArchive | null>(null);
+  const [archiveMessage, setArchiveMessage] = useState('');
+  const selectedHeadingRef = useRef<HTMLHeadingElement>(null);
+  const historyHeadingRef = useRef<HTMLHeadingElement>(null);
   const instanceId = useId();
+  const meetingCounts = {
+    total: model.meetings.length,
+    archived: progressReady ? model.meetings.filter(meeting => isRefinementArchived(meeting, progress)).length : 0,
+  };
   const history = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return model.meetings.filter(meeting => !needle || [meeting.title, meeting.date ?? '', meeting.record?.summary ?? '',
+    return model.meetings.filter(meeting => (!progressReady || meetingFilter === 'all'
+      || isRefinementArchived(meeting, progress) === (meetingFilter === 'archived'))
+      && (!needle || [meeting.title, meeting.date ?? '', meeting.record?.summary ?? '',
       ...meeting.record?.actions.map(action => `${action.title} ${action.owner} ${action.nextAction}`) ?? [],
       ...meeting.record?.stories.map(story => `${story.title} ${story.workItemId ?? ''}`) ?? [],
-    ].join(' ').toLowerCase().includes(needle));
-  }, [model.meetings, query]);
+    ].join(' ').toLowerCase().includes(needle)));
+  }, [model.meetings, query, progressReady, meetingFilter, progress]);
   const selected = history.find(meeting => meeting.noteId === selectedId) ?? history[0] ?? null;
+  const selectedArchived = !!selected && progressReady && isRefinementArchived(selected, progress);
+  const selectedArchiveTarget = selected ? refinementMeetingTarget(selected) : null;
+  const selectedArchiveKey = selectedArchiveTarget ? refinementProgressKey(selectedArchiveTarget) : null;
+  const pendingArchiveKey = pendingArchive ? refinementProgressKey(pendingArchive.target) : null;
+  const archiveUnavailableReason = selected?.archiveUnavailableReason;
+  const archiveSaving = selectedArchiveKey !== null && (savingKey === selectedArchiveKey || pendingArchiveKey === selectedArchiveKey);
+  const effectiveSavingKey = savingKey ?? pendingArchiveKey;
+  const archiveLabel = archiveSaving
+    ? pendingArchive?.archived === false || selectedArchived ? 'Restoring…' : 'Archiving…'
+    : selectedArchived ? 'Restore refinement' : 'Archive refinement';
+  useEffect(() => {
+    if (!pendingArchive || savingKey !== null) return;
+    if (!progressReady) {
+      if (progressError || !progressLoading) setPendingArchive(null);
+      return;
+    }
+    const saved = progress[refinementProgressKey(pendingArchive.target)];
+    if (saved?.status !== (pendingArchive.archived ? 'complete' : 'not_started')) return;
+    setArchiveMessage(`“${pendingArchive.title}” ${pendingArchive.archived ? 'archived. Find it under Archived.' : 'restored to Active.'}`);
+    if (selectedId === pendingArchive.target.noteId && !history.some(meeting => meeting.noteId === pendingArchive.target.noteId)) {
+      setSelectedId(history[0]?.noteId ?? null);
+      (selectedHeadingRef.current ?? historyHeadingRef.current)?.focus();
+    }
+    setPendingArchive(null);
+  }, [pendingArchive, savingKey, progressReady, progressError, progressLoading, progress, history, selectedId]);
+  const changeArchive = () => {
+    if (!selected || !selectedArchiveTarget || archiveUnavailableReason || !progressReady || effectiveSavingKey !== null || !onProgressChange) return;
+    const archived = !selectedArchived;
+    setSelectedId(selected.noteId);
+    setArchiveMessage('');
+    setPendingArchive({ target: selectedArchiveTarget, title: selected.title, archived });
+    onProgressChange(selectedArchiveTarget, archived ? 'complete' : 'not_started');
+  };
   const record = selected?.record;
   const targets = meetingTargets(selected);
   const selectedCounts = progressCounts(targets, progress);
@@ -231,7 +277,7 @@ export function RefinementsView({ model, timezone, loading, error, truncated, lo
     if (!selected || !record) return undefined;
     const target = { noteId: selected.noteId, sourceId: record.sourceId, itemKind, itemId };
     return { target, status: progress[refinementProgressKey(target)]?.status ?? 'not_started', ready: progressReady,
-      loading: progressLoading, savingKey, onChange: onProgressChange };
+      loading: progressLoading, savingKey: effectiveSavingKey, onChange: onProgressChange };
   };
   const matchesProgress = (itemKind: RefinementProgressTarget['itemKind'], itemId: string) => {
     if (!progressReady || progressFilter === 'all') return true;
@@ -262,21 +308,29 @@ export function RefinementsView({ model, timezone, loading, error, truncated, lo
       {progressError && <div role="alert" className="rounded-xl border border-border-strong bg-surface-sunken p-4 text-sm leading-relaxed text-text"><p className="font-medium">Your progress needs attention.</p><p className="mt-1">{progressError}</p></div>}
       {truncated && <p role="alert" className="rounded-xl border border-border-strong bg-surface-sunken p-4 text-sm leading-relaxed text-text">Only part of the saved meeting history was loaded. Search and counts cover the loaded reviews.</p>}
       {model.warnings.length > 0 && <details className="rounded-xl border border-border-strong bg-surface-sunken p-4 text-sm text-text"><summary className="w-fit cursor-pointer rounded font-medium focus-ring">Some saved review details need attention</summary><ul className="mt-3 list-inside list-disc space-y-2 leading-relaxed text-text-muted">{model.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
+      <p role="status" aria-live="polite" className={archiveMessage ? 'text-sm text-text-muted' : 'sr-only'}>{archiveMessage}</p>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,2fr)]">
         <aside className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface-raised lg:sticky lg:top-0" aria-label="Refinement meeting history">
           <div className="border-b border-border p-4">
-            <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold text-text">Meeting history</h3><Badge>{model.meetings.length}</Badge></div>
+            <div className="flex items-center justify-between gap-2"><h3 ref={historyHeadingRef} tabIndex={-1} className="rounded text-base font-semibold text-text focus-ring">Refinements</h3><Badge>{model.meetings.length}</Badge></div>
             <label htmlFor={`${instanceId}-search`} className="sr-only">Search saved refinement meetings</label>
             <div className="relative mt-4"><SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" /><input id={`${instanceId}-search`} type="search" className="input w-full pl-9 text-base" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search meetings or stories" /></div>
+            <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="Filter refinements">{([
+              ['active', 'Active', meetingCounts.total - meetingCounts.archived], ['archived', 'Archived', meetingCounts.archived], ['all', 'All', meetingCounts.total],
+            ] as const).map(([value, label, count]) => <button key={value} type="button" className={meetingFilter === value ? 'btn-primary text-sm' : 'btn-ghost text-sm'} aria-pressed={meetingFilter === value} disabled={!progressReady} onClick={() => setMeetingFilter(value)}>{label} <span className="ml-1 tabular-nums opacity-75">{progressReady ? count : '—'}</span></button>)}</div>
+            {!progressReady && <p className="mt-3 text-sm leading-relaxed text-text-muted">{progressLoading ? 'Loading archive status; showing all refinements.' : 'Archive status unavailable; showing all refinements.'}</p>}
           </div>
-          {history.length > 0 ? <ul className="max-h-[24rem] divide-y divide-border overflow-y-auto lg:max-h-[calc(100vh-20rem)]">{history.map(meeting => <li key={meeting.noteId}>
+          {history.length > 0 ? <ul className="max-h-[24rem] divide-y divide-border overflow-y-auto lg:max-h-[calc(100vh-20rem)]">{history.map(meeting => {
+            const counts = progressCounts(meetingTargets(meeting), progress);
+            return <li key={meeting.noteId}>
             <button type="button" aria-pressed={selected?.noteId === meeting.noteId} onClick={() => selectMeeting(meeting)} className={`w-full border-l-2 p-4 text-left transition-colors hover:bg-surface-sunken focus-ring ${selected?.noteId === meeting.noteId ? 'border-brand-500 bg-surface-sunken' : 'border-transparent'}`}>
-              <p className={`text-sm font-medium ${selected?.noteId === meeting.noteId ? 'text-brand-700 dark:text-brand-300' : 'text-text-muted'}`}>{meetingDate(meeting, timezone)}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className={`text-sm font-medium ${selected?.noteId === meeting.noteId ? 'text-brand-700 dark:text-brand-300' : 'text-text-muted'}`}>{meetingDate(meeting, timezone)}</p>{progressReady && isRefinementArchived(meeting, progress) && <Badge>Archived</Badge>}</div>
               <p className="mt-2 text-base font-semibold leading-snug text-text">{meeting.title}</p>
-              {meeting.record ? <><p className="mt-2 line-clamp-2 text-sm leading-relaxed text-text-muted">{meeting.record.summary}</p><div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-text-subtle"><span>{meeting.record.actions.length} follow-ups</span><span>{meeting.record.stories.length} stories</span>{!meeting.record.source.transcriptionComplete && <span>Partial transcript</span>}</div></> : <p className="mt-2 text-sm text-text-subtle">Earlier recap · original note</p>}
+              {meeting.record ? <><p className="mt-2 line-clamp-2 text-sm leading-relaxed text-text-muted">{meeting.record.summary}</p><div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-text-subtle"><span>{meeting.record.actions.length} follow-ups</span><span>{meeting.record.stories.length} stories</span>{!meeting.record.source.transcriptionComplete && <span>Partial transcript</span>}</div><p className="mt-2 text-sm text-text-muted">{progressReady ? counts.total ? `${counts.active} active · ${counts.complete} of ${counts.total} complete` : 'No tracked items' : 'Item progress unavailable'}</p></> : <p className="mt-2 text-sm text-text-subtle">Earlier recap · original note</p>}
             </button>
-          </li>)}</ul> : <EmptyState icon={<CalendarIcon className="h-5 w-5" />} title={loading ? 'Loading meeting history…' : query ? 'No matching meetings' : 'No saved refinements yet'} message={query ? 'Try a meeting date, a story number, or a shorter search.' : 'Reviewed transcripts and earlier refinement recaps will appear here.'} />}
+          </li>;
+          })}</ul> : <EmptyState icon={<CalendarIcon className="h-5 w-5" />} title={loading ? 'Loading meeting history…' : query ? 'No matching refinements' : model.meetings.length === 0 ? 'No saved refinements yet' : meetingFilter === 'archived' ? 'No archived refinements' : 'No active refinements'} message={query ? 'Try a meeting date, a story number, or a shorter search.' : model.meetings.length === 0 ? 'Reviewed transcripts and earlier refinement recaps will appear here.' : meetingFilter === 'archived' ? 'Archived refinements will remain available here.' : 'Your archived refinements and their notes remain available.'} action={!query && progressReady && meetingFilter === 'active' && meetingCounts.archived > 0 ? <button type="button" className="btn-ghost" onClick={() => setMeetingFilter('archived')}>View archived refinements</button> : undefined} />}
         </aside>
 
         <section className="min-w-0 space-y-4" aria-label="Selected refinement meeting">
@@ -285,9 +339,14 @@ export function RefinementsView({ model, timezone, loading, error, truncated, lo
               <header className="p-4 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <p className="flex items-center gap-2 text-sm font-medium text-text-muted"><CalendarIcon className="h-4 w-4" aria-hidden="true" />{meetingDate(selected, timezone)}</p>
-                  {onOpenNote && <button type="button" className="btn-ghost gap-2 text-sm" onClick={() => onOpenNote(selected.noteId)}><NoteIcon className="h-4 w-4" aria-hidden="true" />Open source note</button>}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedArchived && <Badge>Archived</Badge>}
+                    {onOpenNote && <button type="button" className="btn-ghost gap-2 text-sm" onClick={() => onOpenNote(selected.noteId)}><NoteIcon className="h-4 w-4" aria-hidden="true" />Open source note</button>}
+                    <button type="button" className="btn-ghost text-sm" disabled={!progressReady || effectiveSavingKey !== null || !onProgressChange || !!archiveUnavailableReason} aria-label={`${selectedArchived ? 'Restore refinement' : 'Archive refinement'}: ${selected.title}`} aria-describedby={`${instanceId}-archive-help`} onClick={changeArchive}>{archiveLabel}</button>
+                  </div>
                 </div>
-                <h3 className="mt-3 text-xl font-semibold leading-snug tracking-tight text-text sm:text-2xl">{selected.title}</h3>
+                <h3 ref={selectedHeadingRef} tabIndex={-1} className="mt-3 rounded text-xl font-semibold leading-snug tracking-tight text-text focus-ring sm:text-2xl">{selected.title}</h3>
+                <p id={`${instanceId}-archive-help`} className="mt-3 text-sm leading-relaxed text-text-muted">{archiveUnavailableReason ?? (!progressReady ? progressLoading ? 'Loading saved archive status…' : 'Archive status is not available yet.' : 'Archiving removes this refinement from Active. Notes and individual item progress stay unchanged.')}</p>
                 {record ? <p className="mt-3 text-base leading-relaxed text-text-muted">{record.summary}</p> : <p className="mt-3 text-base leading-relaxed text-text-muted">This earlier recap is preserved in its original form. Open Meeting notes to read it.</p>}
                 {record && !record.source.transcriptionComplete && <div className="mt-4"><Badge variant="warning">Partial supplied transcript</Badge></div>}
                 {record && selectedCounts.total > 0 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-sunken px-3 py-3 text-sm">
@@ -332,7 +391,7 @@ export function RefinementsView({ model, timezone, loading, error, truncated, lo
               </div>}
             </div>
             <MeetingSources meeting={selected} timezone={timezone} />
-          </> : <div className="rounded-xl border border-border bg-surface-raised"><EmptyState icon={<BookIcon className="h-5 w-5" />} title={loading ? 'Loading saved refinements…' : query ? 'Choose another search' : 'Your meeting context, together'} message={query ? 'No meetings match the current search.' : 'Select a meeting to review its follow-ups, story changes, and notes.'} /></div>}
+          </> : <div className="rounded-xl border border-border bg-surface-raised"><EmptyState icon={<BookIcon className="h-5 w-5" />} title={loading ? 'Loading saved refinements…' : query ? 'Choose another search' : model.meetings.length > 0 && meetingFilter === 'active' ? 'No active refinements' : model.meetings.length > 0 && meetingFilter === 'archived' ? 'No archived refinements' : 'Your meeting context, together'} message={query ? 'No refinements match the current search and filter.' : 'Select a refinement to review its follow-ups, story changes, and notes.'} /></div>}
         </section>
       </div>
     </div>

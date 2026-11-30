@@ -20,6 +20,7 @@ export type RefinementRecord = {
 };
 export type RefinementMeeting = {
   noteId: string; title: string; updatedAt: string; recap: string; date: string | null; record: RefinementRecord | null;
+  archiveUnavailableReason?: string;
 };
 export type RefinementReviewModel = { meetings: RefinementMeeting[]; warnings: string[] };
 
@@ -159,6 +160,7 @@ export function buildRefinementReviewModel(notes: readonly RefinementNote[]): Re
         warnings.push(`“${note.title}” has an incomplete transcript; saved findings are partial.`);
       }
     } catch {
+      meeting.archiveUnavailableReason = 'Refresh or repair this saved review before archiving it; its latest source identity could not be verified.';
       warnings.push(`“${note.title}” has an invalid, incomplete, unsupported or conflicting latest review record; structured actions and stories are unavailable.`);
     }
     meetings.push(meeting);
@@ -171,7 +173,10 @@ export function buildRefinementReviewModel(notes: readonly RefinementNote[]): Re
   for (const copies of sources.values()) {
     if (copies.length < 2) continue;
     if (!copies.every(copy => JSON.stringify(copy.record) === JSON.stringify(copies[0].record))) {
-      copies.forEach(copy => { copy.record = null; });
+      copies.forEach(copy => {
+        copy.record = null;
+        copy.archiveUnavailableReason = 'Resolve the conflicting saved reviews before archiving this source.';
+      });
       warnings.push('Conflicting saved reviews identify the same source; their recaps remain available, but no combined actions or stories are inferred.');
       continue;
     }

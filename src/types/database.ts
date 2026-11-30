@@ -20,6 +20,7 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      // Meeting archive decisions use item_kind=meeting, item_id=review, complete/not_started only.
       refinement_item_progress: PrivateTable<RefinementProgressRow & { created_at: string }, 'user_id' | 'note_id' | 'source_id' | 'item_kind' | 'item_id'>;
       email_review_cases: PrivateTable<EmailReviewCase, 'user_id' | 'message_id' | 'request_key' | 'source_version'>;
       email_review_intakes: PrivateTable<EmailReviewIntake, 'user_id' | 'run_key' | 'covered_from' | 'covered_through' | 'complete'>;
@@ -907,8 +908,8 @@ export type Database = {
     Views: Record<string, never>;
     Functions: {
       set_refinement_progress: {
-        Args: { p_note_id: string; p_source_id: string; p_item_kind: string; p_item_id: string;
-          p_status: string; p_expected_updated_at: string | null };
+        Args: { p_note_id: string; p_source_id: string; p_item_kind: RefinementProgressRow['item_kind']; p_item_id: string;
+          p_status: RefinementProgressRow['status']; p_expected_updated_at: string | null };
         Returns: RefinementProgressRow;
       };
       apply_agent_email_review_intake: {

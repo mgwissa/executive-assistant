@@ -11,6 +11,9 @@ const progress = (itemId, status = 'complete', userId = 'owner') => ({
   user_id: userId, note_id: 'older-source-note', source_id: 'fictional:refinement:2026-11-17',
   item_kind: 'action', item_id: itemId, status, created_at: savedAt, updated_at: savedAt,
 });
+const meetingProgress = (status = 'complete', userId = 'owner') => ({
+  ...progress('review', status, userId), item_kind: 'meeting',
+});
 
 // The actual helper/Edge handler run against an isolated transport. No network or
 // owner progress RPC is available; any unexpected table or write fails the test.
@@ -96,6 +99,23 @@ test('progress reader scopes all statuses to verified owner and uses stable sour
   assert.deepEqual(app.writes, []);
 });
 
+test('meeting archives and restores read independently of child decisions and source-note anchors', async () => {
+  for (const status of ['complete', 'not_started']) {
+    const app = transport({ rows: [meetingProgress(status), progress('unfinished', 'in_progress'),
+      { ...progress('finished'), item_kind: 'story' }, meetingProgress('complete', 'other')] });
+    const result = await readRefinementProgress(app.db, 'owner');
+    assert.equal(result.available, true);
+    assert.equal(result.complete, true);
+    const meeting = result.items.find(row => row.item_kind === 'meeting');
+    assert.deepEqual(meeting, { source_id: meetingProgress().source_id, item_kind: 'meeting', item_id: 'review', status, updated_at: savedAt });
+    assert.equal(result.items.find(row => row.item_id === 'unfinished').status, 'in_progress');
+    assert.equal(result.items.find(row => row.item_kind === 'story').status, 'complete');
+    assert.equal(result.items.length, 3);
+    assert.deepEqual(app.queries[0].equals, [['user_id', 'owner']]);
+    assert.deepEqual(app.writes, []);
+  }
+});
+
 test('failed, thrown or null progress reads stay explicitly unavailable rather than complete and empty', async () => {
   for (const options of [{ progressError: { message: 'Fictional private database detail' } },
     { throwProgress: true }, { nullProgress: true }]) {
@@ -119,6 +139,9 @@ test('invalid identities, unknown statuses, duplicate keys and unexpected foreig
     [{ ...progress('bad-time'), updated_at: 'not-a-timestamp' }],
     [progress('duplicate'), progress('duplicate', 'not_started')],
     [progress('foreign', 'complete', 'other')],
+    [{ ...meetingProgress(), item_id: 'not-review' }],
+    [meetingProgress('in_progress')],
+    [meetingProgress(), meetingProgress('not_started')],
   ]) {
     const app = transport({ rows, leakProgress: true });
     const result = await readRefinementProgress(app.db, 'owner');
@@ -141,6 +164,17 @@ for (const extraRow of [false, true]) {
     else assert.equal(result.limitation, undefined);
   });
 }
+
+test('meeting decisions obey the same bounded coverage without hiding missing archive state', async () => {
+  const rows = Array.from({ length: 501 }, (_, index) => ({ ...meetingProgress(), source_id: `meeting-${String(index).padStart(4, '0')}` }));
+  const result = await readRefinementProgress(transport({ rows }).db, 'owner');
+  assert.equal(result.available, true);
+  assert.equal(result.complete, false);
+  assert.equal(result.truncated, true);
+  assert.equal(result.items.length, 500);
+  assert.ok(result.items.every(row => row.item_kind === 'meeting' && row.item_id === 'review'));
+  assert.match(result.limitation, /Missing items are unknown/);
+});
 
 const compile = source => ts.transpileModule(source.replace(/^import .*;\r?$/gm, ''), {
   compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2022 },
@@ -191,6 +225,22 @@ test('actual workspace and note-search responses include owned progress without 
   assert.ok(app.writes.every(write => write.table === 'agent_connections'));
 });
 
+test('actual context and note search expose source-level archive state without modifying notes or child progress', async () => {
+  const app = handler({ rows: [{ ...meetingProgress(), note_id: null }, progress('unfinished', 'in_progress')] });
+  for (const body of [{ action: 'context' }, { action: 'notes.search', query: 'Refinement' }]) {
+    const response = await app.request(body);
+    assert.equal(response.status, 200);
+    const ledger = response.body.context?.refinementProgress ?? response.body.refinementProgress;
+    assert.equal(ledger.available, true);
+    assert.equal(ledger.complete, true);
+    assert.equal(ledger.items.find(row => row.item_kind === 'meeting').status, 'complete');
+    assert.equal(ledger.items.find(row => row.item_kind === 'action').status, 'in_progress');
+    if (response.body.notes) assert.deepEqual(response.body.notes.map(note => note.id), ['current-source-copy']);
+  }
+  assert.ok(app.writes.every(write => write.table === 'agent_connections'));
+  assert.ok(app.queries.filter(query => query.table === 'refinement_item_progress').every(query => query.values === null));
+});
+
 test('progress unavailability is visible alongside otherwise readable workspace and source notes', async () => {
   const app = handler({ progressError: { message: 'Fictional table unavailable' } });
   const context = await app.request({ action: 'context' });
@@ -224,6 +274,9 @@ test('MCP discovery explains owner precedence, reopen and unavailable coverage w
     assert.match(description, /not_started is an explicit reopen/);
     assert.match(description, /missing progress is unknown/);
     assert.match(description, /does not complete linked tasks, change ADO/);
+    assert.match(description, /item_kind meeting and item_id review/);
+    assert.match(description, /entire source out of active follow-up proposals/);
+    assert.match(description, /individual completed items still stay complete/);
   }
   assert.equal(tools.some(tool => /refinement|progress/.test(tool.name)), false);
   assert.match(source, /instructions:[^\r\n]+REFINEMENT_PROGRESS_GUIDANCE/);

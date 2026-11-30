@@ -55,7 +55,8 @@ export const useRefinementProgressStore = create<State>((set, get) => ({
   setProgress: async (userId, target, status) => {
     const state = get();
     if (state.userId !== userId || state.loading || state.savingKey || !state.loadedAt || state.error) return false;
-    if (!isRefinementProgressTarget(target) || !isRefinementProgressStatus(status)) {
+    if (!isRefinementProgressTarget(target) || !isRefinementProgressStatus(status)
+      || target.itemKind === 'meeting' && status === 'in_progress') {
       set({ error: 'Invalid progress selection. Refresh before retrying.' }); return false;
     }
     const key = refinementProgressKey(target);

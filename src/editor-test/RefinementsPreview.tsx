@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RefinementsView } from '../components/RefinementsView';
-import { refinementProgressKey } from '../lib/refinementProgress';
+import { refinementMeetingTarget, refinementProgressKey } from '../lib/refinementProgress';
 import type { RefinementProgressRow, RefinementProgressStatus, RefinementProgressTarget } from '../lib/refinementProgress';
 import type { RefinementRecord, RefinementReviewModel } from '../lib/refinementReview';
 import '../index.css';
@@ -64,6 +64,13 @@ const model: RefinementReviewModel = {
   ],
   warnings: [],
 };
+const archivedTarget = refinementMeetingTarget(model.meetings[1]);
+const initialProgress: Record<string, RefinementProgressRow> = {
+  [refinementProgressKey(archivedTarget)]: {
+    user_id: 'fictional-preview-owner', note_id: archivedTarget.noteId, source_id: archivedTarget.sourceId,
+    item_kind: 'meeting', item_id: 'review', status: 'complete', updated_at: reviewedAt,
+  },
+};
 
 function Preview() {
   const [showEmpty, setShowEmpty] = useState(false);
@@ -71,7 +78,7 @@ function Preview() {
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [sourceMessage, setSourceMessage] = useState('');
-  const [progress, setProgress] = useState<Record<string, RefinementProgressRow>>({});
+  const [progress, setProgress] = useState<Record<string, RefinementProgressRow>>(initialProgress);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [progressError, setProgressError] = useState<string | null>(null);
   const [failProgressSave, setFailProgressSave] = useState(false);
@@ -100,7 +107,7 @@ function Preview() {
   return <div className="flex h-dvh flex-col bg-surface text-text">
     <div className="flex flex-wrap items-center gap-2 border-b border-border-strong bg-surface-sunken px-4 py-2 text-sm">
       <strong>FICTIONAL SAMPLE · local UI only</strong>
-      <span>Progress changes stay in this demo.</span>
+      <span>Progress and archive changes stay in this demo.</span>
       <button type="button" className="btn-ghost text-sm" onClick={() => document.documentElement.classList.toggle('dark')}>Light / dark</button>
       <button type="button" className="btn-ghost text-sm" onClick={() => setPartial(value => !value)}>Toggle partial transcript</button>
       <button type="button" className="btn-ghost text-sm" onClick={() => setError(value => value ? null : 'Simulated connection failure')}>Toggle load failure</button>
@@ -108,7 +115,7 @@ function Preview() {
       <button type="button" className="btn-ghost text-sm" onClick={() => setTruncated(value => !value)}>Toggle partial history</button>
       <button type="button" className="btn-ghost text-sm" aria-pressed={failProgressSave} disabled={savingKey !== null} onClick={() => setFailProgressSave(value => !value)}>Toggle progress save failure</button>
       <button type="button" className="btn-ghost text-sm" aria-pressed={progressUnavailable} disabled={savingKey !== null} onClick={() => setProgressUnavailable(value => !value)}>Toggle progress unavailable</button>
-      <button type="button" className="btn-ghost text-sm" disabled={savingKey !== null} onClick={() => { setProgress({}); setProgressError(null); }}>Reset demo progress</button>
+      <button type="button" className="btn-ghost text-sm" disabled={savingKey !== null} onClick={() => { setProgress(initialProgress); setProgressError(null); }}>Reset demo progress</button>
       <span role="status" aria-live="polite">{sourceMessage}</span>
     </div>
     <div className="min-h-0 flex-1"><RefinementsView model={visibleModel} timezone="America/New_York" loading={false} error={error} truncated={truncated}

@@ -7,6 +7,7 @@ import { useProfileStore } from '../store/useProfileStore';
 import { useRefinementsStore } from '../store/useRefinementsStore';
 import { useRefinementProgressStore } from '../store/useRefinementProgressStore';
 import type { RefinementProgressStatus, RefinementProgressTarget } from '../lib/refinementProgress';
+import { refinementMeetingTarget, refinementProgressKey } from '../lib/refinementProgress';
 import { useNotesStore } from '../store/useNotesStore';
 import { supabase } from '../lib/supabase';
 
@@ -49,7 +50,15 @@ export function RefinementsPage() {
   const setProgress = (target: RefinementProgressTarget, status: RefinementProgressStatus) => {
     if (!userId || !progressReady) return;
     const meeting = store.model.meetings.find(item => item.noteId === target.noteId);
-    if (meeting?.record?.sourceId !== target.sourceId) return;
+    if (!meeting) return;
+    if (target.itemKind === 'meeting') {
+      if (!meeting.archiveUnavailableReason && status !== 'in_progress'
+        && refinementProgressKey(target) === refinementProgressKey(refinementMeetingTarget(meeting))) {
+        void progressStore.setProgress(userId, target, status);
+      }
+      return;
+    }
+    if (meeting.record?.sourceId !== target.sourceId) return;
     const items = target.itemKind === 'action' ? meeting.record.actions : meeting.record.stories;
     if (items.some(item => item.id === target.itemId)) void progressStore.setProgress(userId, target, status);
   };
