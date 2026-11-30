@@ -734,3 +734,26 @@ Append, don't rewrite. The doc accretes — keeping it imperfect-but-current is 
   scoped note-search bridge returned a complete progress ledger and both public
   functions rejected unauthenticated requests with 401. No owner archive decision
   was fabricated for verification. Do not replay 058 or 059 on continuation.
+
+## Teams Alerts (November 30, 2026)
+
+- Core `/teams-alerts` route (`TeamsAlertsPage/View`), `useTeamsAlertsStore` and
+  pure `lib/teamsAlerts.ts` project owned `Teams alert digest%` notes into saved
+  digest, issue-history and six-channel coverage views. No SQL, provider client,
+  remediation controls, new schedule or external writes. All times Eastern.
+- One immutable run per note using `<!-- executive-assistant-teams-alerts:v1 -->`
+  plus fenced JSON. `TEAMS_ALERTS_SETUP.md` defines the exact input contract,
+  audited-save receipts, 50,000-character bridge limit and separate activation.
+  Existing local monitor state is NOT imported, reset or replaced by the page;
+  migrate its full ledger separately before activating Dot. Publishing the
+  frontend does not activate the monitor or prove a successful deployment.
+- Partial/failed reads never produce complete totals or an all-clear. Explicit
+  recovery requires linked evidence; silence and omitted updates retain prior
+  unresolved state. Older catch-up cannot replace newer observations. Distinct
+  rule/environment/population identities stay separate; conflicts are warnings.
+  Direct message links are bound to the exact selected channel/message ID.
+- Store owner-filters, paginates newest-first (200), caps at 10,000 plus sentinel,
+  clears on sign-out and rejects stale reads. Saved-load failures retain prior
+  evidence; audited note writes refresh loaded alerts and retry failed syncs.
+- Run `test:teams-alerts`, `test:plan`, lint and build. Dev-only
+  `teams-alerts-preview.html` contains fictional data with no account access.

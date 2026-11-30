@@ -15,6 +15,7 @@ import { UsefulLinksPage } from './components/UsefulLinksPage';
 import { Editor } from './components/Editor';
 import { EmailReviewPage } from './components/EmailReviewPage';
 import { SitemapReviewPage } from './components/SitemapReviewPage';
+import { TeamsAlertsPage } from './components/TeamsAlertsPage';
 import { RefinementsPage } from './components/RefinementsPage';
 import { BookIcon, ChevronRightIcon } from './components/icons';
 import { SideNav } from './components/SideNav';
@@ -49,6 +50,7 @@ import { useWeeklyRoutineStore } from './store/useWeeklyRoutineStore';
 import { useWorkstreamsStore } from './store/useWorkstreamsStore';
 import { useEmailReviewStore } from './store/useEmailReviewStore';
 import { useSitemapReviewStore } from './store/useSitemapReviewStore';
+import { useTeamsAlertsStore } from './store/useTeamsAlertsStore';
 import { useRefinementsStore } from './store/useRefinementsStore';
 import { useRefinementProgressStore } from './store/useRefinementProgressStore';
 
@@ -153,6 +155,7 @@ function Shell() {
   const clearWorkstreams = useWorkstreamsStore((s) => s.clear);
   const clearEmailReview = useEmailReviewStore((s) => s.clear);
   const clearSitemapReview = useSitemapReviewStore((s) => s.clear);
+  const clearTeamsAlerts = useTeamsAlertsStore((s) => s.clear);
   const clearRefinements = useRefinementsStore((s) => s.clear);
   const clearRefinementProgress = useRefinementProgressStore((s) => s.clear);
 
@@ -177,6 +180,7 @@ function Shell() {
       clearWorkstreams();
       clearEmailReview();
       clearSitemapReview();
+      clearTeamsAlerts();
       clearRefinements();
       clearRefinementProgress();
       clearSharing();
@@ -203,6 +207,7 @@ function Shell() {
     clearWorkstreams,
     clearEmailReview,
     clearSitemapReview,
+    clearTeamsAlerts,
     clearRefinements,
     clearRefinementProgress,
     clearSharing,
@@ -322,6 +327,7 @@ export default function App() {
   useEffect(() => {
     if (!loading && !session) {
       useEmailReviewStore.getState().clear();
+      useTeamsAlertsStore.getState().clear();
       useRefinementsStore.getState().clear();
       useRefinementProgressStore.getState().clear();
     }
@@ -378,6 +384,7 @@ export default function App() {
         <Route path="notes" element={<NotesView />} />
         <Route path="email-review" element={<EmailReviewPage />} />
         <Route path="sitemap-review" element={<SitemapReviewPage />} />
+        <Route path="teams-alerts" element={<TeamsAlertsPage />} />
         <Route path="refinements" element={<RefinementsPage />} />
         <Route path="activity" element={<AgentDeskPage activityOnly />} />
         <Route

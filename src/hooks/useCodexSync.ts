@@ -8,6 +8,7 @@ import { useTasksStore } from '../store/useTasksStore';
 import { useWorkstreamsStore } from '../store/useWorkstreamsStore';
 import { useEmailReviewStore } from '../store/useEmailReviewStore';
 import { useSitemapReviewStore } from '../store/useSitemapReviewStore';
+import { useTeamsAlertsStore } from '../store/useTeamsAlertsStore';
 import { useRefinementsStore } from '../store/useRefinementsStore';
 import { useEventsStore } from '../store/useEventsStore';
 import { useMeetingDebriefStore } from '../store/useMeetingDebriefStore';
@@ -89,6 +90,8 @@ export function useCodexSync(userId: string | undefined) {
         && useSitemapReviewStore.getState().userId === userId;
       const refreshRefinements = (missedCursor || changedKinds.has('note_create') || changedKinds.has('note_append'))
         && useRefinementsStore.getState().userId === userId;
+      const refreshTeamsAlerts = (missedCursor || changedKinds.has('note_create') || changedKinds.has('note_append'))
+        && useTeamsAlertsStore.getState().userId === userId;
       // Don't advance the audit cursor over a skipped refresh during an owner save.
       if (refreshEmailReview && useEmailReviewStore.getState().savingId) return;
 
@@ -110,6 +113,7 @@ export function useCodexSync(userId: string | undefined) {
       }
       if (refreshEmailReview) refreshes.push(useEmailReviewStore.getState().fetchAll(userId));
       if (refreshSitemapReview) refreshes.push(useSitemapReviewStore.getState().fetchAll(userId));
+      if (refreshTeamsAlerts) refreshes.push(useTeamsAlertsStore.getState().fetchAll(userId));
       if (refreshRefinements) refreshes.push(useRefinementsStore.getState().fetchAll(userId));
       if (refreshCalendar) {
         const { fromIso, toIso } = eventsFetchIsoRange(useProfileStore.getState().profile?.timezone);
@@ -125,6 +129,7 @@ export function useCodexSync(userId: string | undefined) {
         || (refreshWorkstreams ? useWorkstreamsStore.getState().error : null)
         || (refreshEmailReview ? useEmailReviewStore.getState().error : null)
         || (refreshSitemapReview ? useSitemapReviewStore.getState().error : null)
+        || (refreshTeamsAlerts ? useTeamsAlertsStore.getState().error : null)
         || (refreshRefinements ? useRefinementsStore.getState().error : null)
         || (refreshProfile ? useProfileStore.getState().error : null)
         || (refreshCalendar ? useEventsStore.getState().error || useMeetingDebriefStore.getState().error : null);

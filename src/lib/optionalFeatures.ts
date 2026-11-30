@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import type { SVGProps } from 'react';
 import {
   CalendarIcon,
+  BellIcon,
   BookIcon,
   BrainIcon,
   CheckSquareIcon,
@@ -99,6 +100,7 @@ const CORE_NAV_ORDER: NavItemDef[] = [
   { id: 'refinements', label: 'Refinements', Icon: BookIcon, accent: 'purple' },
   { id: 'email-review', label: 'Email review', Icon: InboxIcon, accent: 'blue' },
   { id: 'sitemap-review', label: 'Sitemap review', Icon: LinkIcon, accent: 'green' },
+  { id: 'teams-alerts', label: 'Teams alerts', Icon: BellIcon, accent: 'amber' },
   { id: 'activity', label: 'Codex activity', Icon: TargetIcon, accent: 'brand' },
 ];
 

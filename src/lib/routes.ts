@@ -7,6 +7,7 @@ export type View =
   | 'notes'
   | 'email-review'
   | 'sitemap-review'
+  | 'teams-alerts'
   | 'refinements'
   | 'owed'
   | 'tasks'
@@ -27,6 +28,7 @@ export const VIEW_PATHS: Record<View, string> = {
   notes: '/notes',
   'email-review': '/email-review',
   'sitemap-review': '/sitemap-review',
+  'teams-alerts': '/teams-alerts',
   refinements: '/refinements',
   profile: '/profile',
   time: '/time',
@@ -46,6 +48,7 @@ const PATH_TO_VIEW: Record<string, View> = {
   '/notes': 'notes',
   '/email-review': 'email-review',
   '/sitemap-review': 'sitemap-review',
+  '/teams-alerts': 'teams-alerts',
   '/refinements': 'refinements',
   '/profile': 'profile',
   '/time': 'time',
