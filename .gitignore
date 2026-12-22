@@ -25,3 +25,5 @@ dist-ssr
 
 # Supabase CLI
 supabase/.temp/
+.vercel
+.env*

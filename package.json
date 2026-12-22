@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test:connections": "node --experimental-strip-types --test tests/agent-connections.test.mjs",
+    "test:privacy-requests": "node --experimental-strip-types --test tests/privacy-requests.test.mjs tests/privacy-requests-store.test.mjs tests/privacy-requests-view.test.mjs",
     "test:tasks": "node --experimental-strip-types --test tests/task-actions.test.mjs",
     "test:trash": "node --experimental-strip-types --test tests/task-trash.test.mjs",
     "test:workstreams": "node --experimental-strip-types --test tests/workstream-actions.test.mjs",

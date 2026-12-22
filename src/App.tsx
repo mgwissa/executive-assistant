@@ -14,6 +14,7 @@ import { TimeTrackingPage } from './components/TimeTrackingPage';
 import { UsefulLinksPage } from './components/UsefulLinksPage';
 import { Editor } from './components/Editor';
 import { EmailReviewPage } from './components/EmailReviewPage';
+import { PrivacyRequestsPage } from './components/PrivacyRequestsPage';
 import { SitemapReviewPage } from './components/SitemapReviewPage';
 import { TeamsAlertsPage } from './components/TeamsAlertsPage';
 import { RefinementsPage } from './components/RefinementsPage';
@@ -49,6 +50,7 @@ import { useUsefulLinksStore } from './store/useUsefulLinksStore';
 import { useWeeklyRoutineStore } from './store/useWeeklyRoutineStore';
 import { useWorkstreamsStore } from './store/useWorkstreamsStore';
 import { useEmailReviewStore } from './store/useEmailReviewStore';
+import { usePrivacyRequestsStore } from './store/usePrivacyRequestsStore';
 import { useSitemapReviewStore } from './store/useSitemapReviewStore';
 import { useTeamsAlertsStore } from './store/useTeamsAlertsStore';
 import { useRefinementsStore } from './store/useRefinementsStore';
@@ -154,10 +156,22 @@ function Shell() {
   const fetchWorkstreams = useWorkstreamsStore((s) => s.fetchAll);
   const clearWorkstreams = useWorkstreamsStore((s) => s.clear);
   const clearEmailReview = useEmailReviewStore((s) => s.clear);
+  const clearPrivacyRequests = usePrivacyRequestsStore((s) => s.clear);
+  const setPrivacyOwner = usePrivacyRequestsStore((s) => s.setOwner);
+  const privacyRequestCount = usePrivacyRequestsStore((s) => s.requests.length);
   const clearSitemapReview = useSitemapReviewStore((s) => s.clear);
   const clearTeamsAlerts = useTeamsAlertsStore((s) => s.clear);
   const clearRefinements = useRefinementsStore((s) => s.clear);
   const clearRefinementProgress = useRefinementProgressStore((s) => s.clear);
+
+  // Keep the local-only data-loss warning active even after leaving its route.
+  useEffect(() => { if (user) setPrivacyOwner(user.id); }, [user, setPrivacyOwner]);
+  useEffect(() => {
+    if (!privacyRequestCount) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [privacyRequestCount]);
 
   useEffect(() => {
     if (user) {
@@ -179,6 +193,7 @@ function Shell() {
       clearNotes();
       clearWorkstreams();
       clearEmailReview();
+      clearPrivacyRequests();
       clearSitemapReview();
       clearTeamsAlerts();
       clearRefinements();
@@ -206,6 +221,7 @@ function Shell() {
     fetchWorkstreams,
     clearWorkstreams,
     clearEmailReview,
+    clearPrivacyRequests,
     clearSitemapReview,
     clearTeamsAlerts,
     clearRefinements,
@@ -383,6 +399,7 @@ export default function App() {
         <Route path="owed" element={<OwedToMePage />} />
         <Route path="notes" element={<NotesView />} />
         <Route path="email-review" element={<EmailReviewPage />} />
+        <Route path="privacy-requests" element={<PrivacyRequestsPage />} />
         <Route path="sitemap-review" element={<SitemapReviewPage />} />
         <Route path="teams-alerts" element={<TeamsAlertsPage />} />
         <Route path="refinements" element={<RefinementsPage />} />

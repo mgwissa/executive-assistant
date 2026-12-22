@@ -99,6 +99,7 @@ const CORE_NAV_ORDER: NavItemDef[] = [
   { id: 'notes', label: 'Notes', Icon: NoteIcon, accent: 'brand' },
   { id: 'refinements', label: 'Refinements', Icon: BookIcon, accent: 'purple' },
   { id: 'email-review', label: 'Email review', Icon: InboxIcon, accent: 'blue' },
+  { id: 'privacy-requests', label: 'Privacy requests', Icon: CheckSquareIcon, accent: 'green' },
   { id: 'sitemap-review', label: 'Sitemap review', Icon: LinkIcon, accent: 'green' },
   { id: 'teams-alerts', label: 'Teams alerts', Icon: BellIcon, accent: 'amber' },
   { id: 'activity', label: 'Codex activity', Icon: TargetIcon, accent: 'brand' },

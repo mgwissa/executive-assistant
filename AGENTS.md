@@ -1,5 +1,68 @@
 # Agent Context — Executive Assistant / Notes App
 
+## Privacy Requests (December 18, 2026)
+
+- Core `/privacy-requests` route and navigation item: browser-memory-only JSON import,
+  manual statuses/checklists, completion/reopen notes, and progress history. No database,
+  migration, API, provider, localStorage/sessionStorage, automated intake or real data seed.
+- Import requires validation/preview/confirmation. Stable request IDs dedupe by keeping
+  existing records and progress unchanged. Full exports preserve open AND completed
+  requests, timestamps and history; completed-only exports are labeled as partial backups.
+  Export is disabled for unsaved form edits. Imported completion/history is file-supplied,
+  not independent proof of suppression, customer handling, or compliance. Reopening
+  preserves the previous completion date/outcome even without imported history.
+  Completion requires all checklist steps; the outcome note is optional (blank records
+  `PRIVACY_DEFAULT_OUTCOME`, "All checklist steps done.", so exports never hold an empty one).
+- December 21: shaped to Detroit Trading's process (Autofinder privacy policy, effective
+  Oct 1, 2026). Types: `opt_out` (DBAM consumer block of email AND phone, copied to
+  Endorser `dbo.Blacklist`), `deletion` (manual purge by the deletion owners),
+  `opt_out_and_deletion`, `access`, `correction`, `other`; legacy `do_not_sell_share`
+  imports as `opt_out`. Optional `subjectPhone` is stored as 10 digits. Requests imported
+  without `steps` get `PRIVACY_STEP_TEMPLATES[type]`; supplied steps are kept as-is. Step
+  IDs are a contract: policy deadlines attach to `block-add` (15 business days) and
+  `delete-done` / `owner-done` (45 calendar days). Scope is processing only: consumer
+  contact (receipt confirmation, replies) is owned elsewhere and has no steps. Deletion
+  also gets the DBAM block, then Steve/Travis handoff + confirmation. Deadlines are
+  counted from the America/New_York receipt date with weekends (not holidays) skipped.
+  Custom checklists fall back to request completion. Open requests sort by the next
+  unmet deadline. `PRIVACY_COPILOT_INSTRUCTIONS` is the import contract for Copilot
+  (stable `mail-<UTC yyyyMMddTHHmmssZ>-<sender with @ as .>` request IDs, no steps).
+  Optional `firstName`/`lastName` (Copilot fills these instead of `subjectLabel`, which is
+  derived when omitted). Opt-out types show a `DbamEntryPanel` mirroring DBAM
+  AccountManagement > ConsumerBlockMgmt: Search row, Change row, Block Change Type
+  (only "No Change"/"Add" exist), and Change Reason from `DBAM_CHANGE_REASONS` (values
+  seen in the report's change log; opt-out defaults to "Add Per Consumer OptOut").
+  Stage tabs (`privacyStage`) come from the checklist, not the status: Needs DBAM block → Send to
+  Steve/Travis → With Steve/Travis. `updatePrivacySubject` edits name/email/phone (old → new kept in
+  history, kind `edited`); `createPrivacyRequest` adds a request by hand (`manual-<UTC>-<who>` ID).
+  Latest: December 22 Copilot returns ONE complete file (export copied exactly + new requests);
+  exports stamp each request with `check` (`privacyCheck`, FNV-1a, accidental-edit detection only)
+  and the preview flags requests whose check no longer matches (`PrivacyImport.changed`)
+  `dpl_4e7yvm1cvTBS6714bcEw4Tm3y8BY`; before that December 22 Copilot outputs only new requests (the tracker merges on import), stable
+  multi-person numbering, never an agent's email as subjectEmail, and a status report after the
+  JSON; import screen explains the merge order `dpl_7QxntS8EQGump8TAf9ckQTxm1Vku`; before that
+  December 22 Copilot instructions explain exports (step ids, stages, manual- IDs, edited
+  details), dedupe hand-added consumers, and route legal notices to "Send to legal"
+  `dpl_FDrHXYqxfLoPA5aovCx9qvGYxcN1`; before that December 22 stage tabs + edit details + add by hand `dpl_4AV6h9FuR9ma3peVoBWUZnWKAQRj`;
+  before that December 21 multi-person Copilot rule (one request per consumer, `-p1`/`-p2` IDs)
+  `dpl_F3wjGcFq78ndPa8L6wdDJxXhHaoc`; before that save re-syncs the form (fixes being stuck after completing with a
+  blank outcome) `dpl_GNwozAR92SPGkoqGMJKvHzDKo5m8`; before that optional outcome note
+  `dpl_BjYkMQSoW9TdSmApguLhpKvVe7Si`, then
+  simplified checklists `dpl_35ZcSpEuCbB6beh8q549cn33scWT`, then
+  names + DBAM panel `dpl_2xTD1ZoSBcRZUPgqPuvhpbYPSnj8`; first
+  deployed as `dpl_ABE73wG2DK2ZpHukW5ZyLU9ywRD5` (production alias; route
+  HTTP 200; live bundle contains the new checklist/deadline code). No commit was made.
+- `usePrivacyRequestsStore` is memory-only, clears on sign-out/account changes, and has
+  no agent bridge or sync integration. Reload/close loses memory: warn before unload and
+  prompt for full JSON backup. Do not add persistence without the owner's approval.
+- `npm run test:privacy-requests` covers validation, full/partial export round trips,
+  duplicate imports, progress preservation, session isolation and rendered UI. Example
+  payloads use fictional `.test` identities only. No Supabase changes to deploy.
+- December 18 activation: frontend deployment `dpl_2j9uWdNMnXhrPgwB7Fk1MBPiWeGK`
+  is READY on the existing production domain. The route and latest bundle returned
+  HTTP 200. Import/complete/full export/completed-only export/restore were tested
+  only in the account-free fictional preview. No real requests or database data touched.
+
 ## Email review (November 12, 2026 - deployed)
 
 - Core route `/email-review` (`EmailReviewPage` / account-free `EmailReviewView`)
