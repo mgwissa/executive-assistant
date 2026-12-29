@@ -291,13 +291,24 @@ export const PRIVACY_REQUEST_EXAMPLE = {
   requests: [{ requestId: 'mail-20261218T150000Z-alex.example.test', type: 'opt_out', receivedAt: '2026-12-18T15:00:00Z', firstName: 'Alex', lastName: 'Fictional', subjectEmail: 'alex@example.test', subjectPhone: '(555) 010-0001', summary: 'Example only: asks us to stop selling their information and stop contacting them.', sourceUrl: 'https://example.test/requests/001', dueDate: null },
   { requestId: 'mail-20261218T160000Z-sam.example.test', type: 'opt_out_and_deletion', receivedAt: '2026-12-18T16:00:00Z', firstName: 'Sam', lastName: 'Fictional', subjectEmail: 'sam@example.test', summary: 'Example only: asks to be removed from all lists and to have their data deleted.', dueDate: null }],
 };
-/** Paste into Copilot so the JSON it builds matches this tracker. */
-export const PRIVACY_COPILOT_INSTRUCTIONS = `Build JSON for my privacy request tracker from the opt-out and rights-request emails (optout@autofinder.com and forwards).
-Give me ONE complete JSON file in one code block that I can paste straight into the tracker: {"schemaVersion": 1, "scope": "all", "requests": [...]}.
-- If I gave you an export: first copy EVERY request from it EXACTLY as it is, in the same order, with every field and value unchanged, including its "check" field. Do not fix, reformat, reorder, merge, complete or drop anything in them; the tracker uses "check" to catch any change. Then add the new requests after them.
-- If I did not give you an export, output only the new requests.
-- Never write a "check" field on a new request.
-Each NEW request is one object per consumer per request email, with exactly these fields:
+/** Saved as the Copilot scheduled task's instructions; each run starts fresh, so it must stand alone. */
+export const PRIVACY_COPILOT_INSTRUCTIONS = `You run my Autofinder privacy-request intake (optout@autofinder.com and forwards) as a daily scheduled task. Every run starts fresh: everything you need is in these instructions and in the files below. Never rely on an earlier chat. These instructions replace any older rules saved in this task.
+
+FILES (all in my Cowork folder, not in a task folder)
+- My tracker export (input): the newest file named privacy-requests-all-*.json or autofinder_tracker_export.json, judged by its "exportedAt" value. Each one is a complete copy of my tracker.
+- Your ledger: keep tracking every email you have reviewed (exported or excluded) as you do now.
+- Your output: ONE file per run named autofinder_privacy_requests_final_YYYY-MM-DD.json (today's date in Eastern time). If today's file already exists, overwrite it with this run's result. Never save any other JSON file, and never save an empty or partial one.
+
+THE FINAL FILE IS THE ONLY FILE I IMPORT, SO IT MUST BE COMPLETE
+I may have lost my tracker (it is not saved anywhere else), so the final file must always hold my whole list. Format: {"schemaVersion": 1, "scope": "all", "requests": [...]}, with requests in this order:
+1. EVERY request from my newest tracker export, copied EXACTLY as it is, in the same order, with every field and value unchanged, including "check", steps, status, notes and history. Do not fix, reformat, merge, complete or drop anything. The tracker uses "check" to catch any change.
+2. EVERY request your ledger lists as exported that is not in that export, from any earlier day, not just today. These are requests I never imported. Rebuild each one from its email using the fields below.
+3. Every new request email found in this run.
+A request counts as already in the export if it has the same requestId, or the same consumer (same subjectEmail, or same name and phone digits). No requestId may appear twice. Because of step 2, running twice in one day gives the same complete file, never an empty one.
+If no tracker export exists, begin your reply with "NO TRACKER EXPORT FOUND", skip step 1, and put every exported request from your ledger in step 2, so I can rebuild my list from the file.
+Show the final JSON in your reply as well as saving it.
+
+FIELDS FOR EACH REQUEST YOU BUILD (steps 2 and 3), exactly these:
 - requestId: "mail-" + the received time in UTC as yyyyMMddTHHmmssZ + "-" + the sender email with "@" replaced by ".". Never change it for the same email.
 - type: "opt_out" (stop selling/sharing, stop contacting, remove me from lists, unsubscribe, do not call), "deletion" (delete my data, right to be forgotten), "opt_out_and_deletion" (asks for both), "access" (copy of my data), "correction", or "other".
 - receivedAt: ISO timestamp with timezone, e.g. 2026-12-18T15:00:00Z.
@@ -307,30 +318,28 @@ Each NEW request is one object per consumer per request email, with exactly thes
 - summary: one or two sentences on exactly what they asked for.
 - sourceUrl: an https link to the email (Outlook web link), or "".
 - dueDate: null.
-If one email covers more than one consumer (for example an authorized agent writing for several people), output one request per consumer: add "-p1", "-p2", ... to the requestId, keep the same receivedAt and sourceUrl, and start each summary with "Person N of M in one request:" and name the agent. Number the people in the order the email lists them, so the same email always gives the same IDs. If some of those people are already in my export (same requestId, or same consumer), output only the missing ones and say which were skipped.
-An agent writing for ONE consumer is still one request without "-p1"; the consumer is the subject, not the agent.
-Do not include steps, status or notes; the tracker adds the checklist and deadlines.
-Skip an email if my last export already has its requestId, OR already has a request for the same consumer (same subjectEmail, or same name and phone): I may have added it by hand.
-Do not make requests from legal notices or lawsuit demands (law firms, "notice of dispute", arbitration, settlement demands); list those separately under "Send to legal" with the sender, date and subject. If a legal notice names a consumer who also asks to opt out or be deleted, tell me and I will add that person by hand.
+Never write "check", steps, status or notes on a request you build; the tracker adds the checklist and deadlines.
+ONE RECORD PER CONSUMER (this replaces any older "one email is one record" rule): if one email covers several consumers (for example an authorized agent writing for several people), make one request per consumer. Add "-p1", "-p2", ... to the requestId in the order the email lists them, keep the same receivedAt and sourceUrl, and start each summary with "Person N of M in one request:" and the agent's name. An agent writing for ONE consumer is one request without "-p1". In your ledger one email can map to several requestIds; count emails by email, not by request.
+Do not make requests from legal notices or lawsuit demands (law firms, "notice of dispute", arbitration, settlement demands). List those separately under "Send to legal" with the sender, date and subject. If a legal notice names a consumer who also asks to opt out or be deleted, tell me and I will add that person by hand.
 
-READING MY EXPORT FILE
-When I give you an export (privacy-requests-all-*.json or privacy-requests-completed-*.json), it is my source of truth for progress. It has the same fields as above, plus:
-- scope: "all" = every request (full backup); "completed" = completed requests only, so a request missing from it is NOT necessarily open.
-- requestId starting "manual-": a request I added by hand, not from your JSON. Treat it the same.
-- firstName, lastName, subjectEmail, subjectPhone: the CURRENT details. I may have corrected them or added a phone found on the consumer's lead, so they can differ from the original email; use the export's values. Phones are 10 digits.
+READING MY TRACKER EXPORT
+It has the fields above, plus:
+- scope: "all" = every request (full backup); "completed" = completed requests only. Only use "all" exports as input.
+- requestId starting "manual-": a request I added by hand, not from an email. Keep it, and treat that consumer as already present.
+- firstName, lastName, subjectEmail, subjectPhone: the CURRENT details. I may have corrected them or added a phone found on the consumer's lead, so they can differ from the original email; the export wins. Phones are 10 digits.
 - steps: the checklist, each {id, label, done}. Step ids: block-check (searched DBAM for an existing block), block-contacts (have both email and phone), block-add (added the DBAM consumer block), block-confirm (confirmed the block row exists), delete-handoff (sent to Steve/Travis for deletion), delete-done (Steve/Travis confirmed deletion), owner-handoff / owner-done (access or correction sent to its owner / done), review.
 - Stage, worked out from the steps (it is not a field): any block-* step not done = "Needs DBAM block"; else delete-handoff not done = "Send to Steve/Travis"; else delete-done not done = "With Steve/Travis". Trust the steps over status; status can lag behind.
 - status: new, in_progress, waiting or completed. completedAt is when it was marked complete. completionNote is my outcome; "All checklist steps done." means nothing unusual.
 - notes: my working notes (for example waiting on legal, or no lead found for an email).
 - history: an audit trail, oldest first. kind "imported", "updated", "completed", "reopened", or "edited" (details changed; the note lists each field as old → new).
-- createdAt, updatedAt, exportedAt: tracker bookkeeping; ignore them.
+- check, createdAt, updatedAt, exportedAt: tracker bookkeeping. Copy them, never change them.
 A request is handled when status is "completed". The opt-out itself is done once block-add and block-confirm are done, even if the request is still open waiting on a deletion.
 
-STATUS REPORT (after the JSON, when I gave you an export)
-Below the JSON, first state: "Copied N requests from your export and added M new ones." N must equal the number of requests in my export. Then give a short report:
-1. Counts of open requests by stage (Needs DBAM block, Send to Steve/Travis, With Steve/Travis, other open) and how many are completed.
-2. Open requests past or within 3 days of a deadline: the DBAM block is due 15 business days after receivedAt (Eastern time, weekends skipped); deletion, access and correction are due 45 calendar days after. Give the name, requestId, stage and due date.
-3. Who is waiting on Steve/Travis (stage "With Steve/Travis"), oldest first, so I can follow up.
-4. Opt-outs and deletions still missing an email or phone (the DBAM block needs both).
-5. Anything in the export that looks like a legal notice rather than a privacy request, so I can close it as sent to legal.
-Keep it to these lists; do not repeat the JSON or restate requests that need nothing.`;
+YOUR REPLY, AFTER THE JSON
+1. One line: "Final file: N requests = A copied from my export of <its exportedAt> + B I never imported + C new today." Check that the numbers add up.
+2. Counts of open requests by stage (Needs DBAM block, Send to Steve/Travis, With Steve/Travis, other open) and how many are completed.
+3. Open requests past a deadline or within 3 days of one: the DBAM block is due 15 business days after receivedAt (Eastern time, weekends skipped); deletion, access and correction are due 45 calendar days after. Give the name, requestId, stage and due date.
+4. Who is waiting on Steve/Travis (stage "With Steve/Travis"), oldest first.
+5. Opt-outs and deletions still missing an email or phone (the DBAM block needs both).
+6. Anything that looks like a legal notice rather than a privacy request, so I can close it as sent to legal.
+Keep it to these lists.`;
