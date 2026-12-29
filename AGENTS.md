@@ -35,7 +35,9 @@
   Stage tabs (`privacyStage`) come from the checklist, not the status: Needs DBAM block → Send to
   Steve/Travis → With Steve/Travis. `updatePrivacySubject` edits name/email/phone (old → new kept in
   history, kind `edited`); `createPrivacyRequest` adds a request by hand (`manual-<UTC>-<who>` ID).
-  Latest: December 29 instructions rewritten for Copilot's scheduled task (each run starts fresh):
+  Latest: December 29 list and details panes scroll independently on wide screens (`PANE_SCROLL`,
+  sticky + own overflow at `lg`; phones keep one page) `dpl_FZ48WFXh5V6SDUbxDqNY825CiE4Q`;
+  before that December 29 instructions rewritten for Copilot's scheduled task (each run starts fresh):
   reads the newest export from the Cowork folder, saves one autofinder_privacy_requests_final_<date>.json
   = export copied exactly + every ledger-exported request not in it + new emails (idempotent; rebuilds
   from the ledger when no export exists) `dpl_A7Kr95tJob3g3ZiwSNtHjvvSbYsF`; before that
