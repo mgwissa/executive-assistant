@@ -22,6 +22,8 @@ const dueClass = (deadline: PrivacyDeadline, today: string) => {
   const days = differenceInCalendarDays(parseISO(deadline.date), parseISO(today));
   return days < 0 ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200' : days <= 3 ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'bg-surface-sunken text-text-muted';
 };
+/** On wide screens each pane pins to the top of the page and scrolls on its own; phones keep one long page. */
+const PANE_SCROLL = 'lg:sticky lg:top-0 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain';
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'The operation did not finish. Your current data is unchanged.';
 function downloadJson(text: string, filename: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -177,6 +179,9 @@ export function PrivacyRequestsView({ requests, timezone, revision, drafts, onDr
   const [hasDraft, setHasDraft] = useState(false);
   const unsavedCount = Object.keys(drafts).length;
   const fileRead = useRef(0);
+  // Wide screens: the list and the details each scroll on their own. A newly chosen request opens at its top.
+  const detailsRef = useRef<HTMLElement>(null);
+  useEffect(() => { detailsRef.current?.scrollTo?.({ top: 0 }); }, [selectedId]);
   const counts = { all: requests.length, completed: requests.filter(r => r.status === 'completed').length, open: requests.filter(r => r.status !== 'completed').length };
   const stageCount = (stage: string) => requests.filter(r => privacyStage(r) === stage).length;
   const today = formatInTimeZone(new Date(), PRIVACY_TIMEZONE, 'yyyy-MM-dd');
@@ -256,8 +261,8 @@ export function PrivacyRequestsView({ requests, timezone, revision, drafts, onDr
     <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-1" aria-label="Request filters">
       {[['open', `Open (${counts.open})`], ...(['block', 'handoff', 'deletion'] as const).map(stage => [stage, `${PRIVACY_STAGES[stage]} (${stageCount(stage)})`]), ['completed', `Completed (${counts.completed})`], ['all', `All (${counts.all})`]].map(([value, label]) => <button key={value} type="button" className={filter === value ? 'btn-primary text-xs' : 'btn-ghost text-xs'} aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(0); }}>{label}</button>)}
     </div><input className="input w-full sm:w-72" type="search" aria-label="Search privacy requests" placeholder="Search requests…" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} /></div>
-    <div className="grid gap-4 lg:grid-cols-[minmax(17rem,0.85fr)_minmax(0,1.3fr)]">
-      <section className="min-w-0 rounded-xl border border-border bg-surface-raised" aria-label="Privacy request list">
+    <div className="grid gap-4 lg:grid-cols-[minmax(17rem,0.85fr)_minmax(0,1.3fr)] lg:items-start">
+      <section className={`min-w-0 rounded-xl border border-border bg-surface-raised ${PANE_SCROLL}`} aria-label="Privacy request list">
         {visible.length ? <ul className="divide-y divide-border">{visible.slice(currentPage * 50, currentPage * 50 + 50).map(r => <li key={r.requestId}><button type="button" className={`w-full p-4 text-left hover:bg-surface-sunken focus-ring ${selectedId === r.requestId ? 'bg-surface-sunken ring-1 ring-inset ring-brand-500' : ''}`} aria-pressed={selectedId === r.requestId} onClick={() => { if (hasDraft && r.requestId !== selectedId) { setError('Save local progress or discard form edits before choosing another request.'); return; } setSelectedId(r.requestId); }}>
           <div className="flex flex-wrap justify-between gap-2"><strong className="break-words text-sm text-text">{r.subjectLabel}</strong><span className="text-xs text-text-muted">{r.status === 'completed' ? PRIVACY_STATUSES.completed : PRIVACY_STAGES[privacyStage(r)]}</span></div>
           <p className="mt-1 text-xs text-brand-700 dark:text-brand-300">{PRIVACY_TYPES[r.type]} · {r.requestId}</p><p className="mt-2 line-clamp-2 break-words text-sm text-text-muted">{r.summary}</p>
@@ -266,7 +271,7 @@ export function PrivacyRequestsView({ requests, timezone, revision, drafts, onDr
         </button></li>)}</ul> : <div className="p-8 text-sm text-text-muted"><h3 className="font-semibold text-text">{requests.length ? 'No requests match this view' : 'Start with your JSON file'}</h3><p className="mt-2">{requests.length ? 'Try All, another filter, or a different search. Completed records stay in the full export.' : 'Nothing has been imported. Validate a payload above, review the preview, then choose Import.'}</p></div>}
         {pages > 1 && <div className="flex items-center justify-between border-t border-border p-3 text-xs text-text-muted"><button type="button" className="btn-ghost" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button>Page {currentPage + 1}/{pages}<button type="button" className="btn-ghost" disabled={currentPage + 1 >= pages} onClick={() => setPage(currentPage + 1)}>Next</button></div>}
       </section>
-      <section className="min-w-0 rounded-xl border border-border bg-surface-raised p-4 sm:p-5" aria-label="Request details">
+      <section ref={detailsRef} className={`min-w-0 rounded-xl border border-border bg-surface-raised p-4 sm:p-5 ${PANE_SCROLL}`} aria-label="Request details">
         {selected ? <><p className="text-xs font-medium text-brand-700 dark:text-brand-300">{PRIVACY_TYPES[selected.type]} · {selected.requestId}</p><h2 className="mt-2 text-xl font-semibold text-text">{selected.subjectLabel}</h2>
           <p className="mt-1 break-words text-sm text-text-muted">{selected.subjectEmail || 'No email in the request'} · {selected.subjectPhone ? formatPrivacyPhone(selected.subjectPhone) : 'no phone in the request'}</p>
           {(selected.type === 'opt_out' || selected.type === 'deletion' || selected.type === 'opt_out_and_deletion') && (!selected.subjectEmail || !selected.subjectPhone) && <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">The DBAM block needs both email and phone. Look up the missing one before blocking.</p>}
